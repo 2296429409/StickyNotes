@@ -1,0 +1,415 @@
+<ui:FluentWindow x:Class="StickyNotes.App.Views.MainWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+                 xmlns:controls="clr-namespace:StickyNotes.App.Controls"
+                 Title="StickyNotes"
+                 Icon="/Assets/app.ico"
+                 Width="1180"
+                 Height="720"
+                 MinWidth="760"
+                 MinHeight="480"
+                 WindowStartupLocation="CenterScreen"
+                 WindowBackdropType="Mica"
+                 WindowCornerPreference="Round"
+                 ExtendsContentIntoTitleBar="True"
+                 Topmost="{Binding IsTopmost, Mode=OneWay}"
+                 AllowDrop="True"
+                 DragOver="OnWindowDragOver"
+                 Drop="OnWindowFileDrop"
+                 Background="Transparent">
+
+    <ui:FluentWindow.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    </ui:FluentWindow.Resources>
+
+    <ui:FluentWindow.InputBindings>
+        <KeyBinding Key="N" Modifiers="Ctrl" Command="{Binding NewNoteCommand}" />
+        <KeyBinding Key="O" Modifiers="Ctrl" Command="{Binding OpenFileCommand}" />
+        <KeyBinding Key="S" Modifiers="Ctrl" Command="{Binding SaveNowCommand}" />
+    </ui:FluentWindow.InputBindings>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 标题栏与菜单同一行；标题留空 -->
+        <Grid Grid.Row="0"
+              Background="Transparent"
+              MouseLeftButtonDown="OnTitleBarMouseDown">
+            <ui:TitleBar Title=""
+                         ShowMinimize="True"
+                         ShowMaximize="True">
+                <ui:TitleBar.Header>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Image Source="/Assets/app.png"
+                               Width="20"
+                               Height="20"
+                               Margin="6,0,2,0"
+                               IsHitTestVisible="False"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                        <Menu HorizontalAlignment="Left"
+                          VerticalAlignment="Center"
+                          Margin="8,0,0,0"
+                          shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                          Background="Transparent"
+                          Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                <MenuItem Header="文件">
+                    <MenuItem Header="新建便签"
+                              Command="{Binding NewNoteCommand}"
+                              InputGestureText="Ctrl+N" />
+                    <MenuItem Header="打开文件…"
+                              Command="{Binding OpenFileCommand}"
+                              InputGestureText="Ctrl+O" />
+                    <Separator />
+                    <MenuItem Header="保存"
+                              Command="{Binding SaveNowCommand}"
+                              InputGestureText="Ctrl+S" />
+                    <MenuItem Header="另存为…"
+                              Command="{Binding SaveAsCommand}" />
+                    <MenuItem Header="用其他应用打开…"
+                              Command="{Binding OpenWithExternalAppCommand}"
+                              IsEnabled="{Binding SelectedNote.HasFile, FallbackValue=False}" />
+                    <MenuItem Header="导出为 Word…"
+                              Command="{Binding ExportWordCommand}" />
+                    <Separator />
+                    <MenuItem Header="关闭便签（保留文件）"
+                              Command="{Binding CloseNoteCommand}" />
+                    <Separator />
+                    <MenuItem Header="设置…" Click="OnSettingsClick" />
+                    <MenuItem Header="退出" Click="OnExitClick" />
+                </MenuItem>
+
+                <MenuItem Header="编辑">
+                    <MenuItem Header="插入截图"
+                              InputGestureText="{Binding ScreenshotHotkey}"
+                              Click="OnCaptureClick" />
+                    <Separator />
+                    <MenuItem Header="查找"
+                              InputGestureText="Ctrl+F"
+                              Click="OnFindClick" />
+                    <MenuItem Header="复制当前行"
+                              InputGestureText="Ctrl+D"
+                              Click="OnDuplicateLineClick" />
+                    <MenuItem Header="删除当前行"
+                              InputGestureText="Ctrl+Y"
+                              Click="OnDeleteLineClick" />
+                    <MenuItem Header="切换注释"
+                              InputGestureText="Ctrl+/"
+                              Click="OnToggleCommentClick" />
+                </MenuItem>
+
+                <MenuItem Header="视图">
+                    <MenuItem Header="便签列表"
+                              IsCheckable="True"
+                              IsChecked="{Binding IsSidebarVisible, Mode=TwoWay}" />
+                    <MenuItem Header="Markdown 预览"
+                              IsCheckable="True"
+                              IsChecked="{Binding IsPreviewVisible, Mode=TwoWay}" />
+                    <MenuItem Header="左右分屏"
+                              IsCheckable="True"
+                              IsChecked="{Binding IsSplitVisible, Mode=TwoWay}" />
+                    <Separator />
+                    <MenuItem Header="窗口置顶"
+                              IsCheckable="True"
+                              IsChecked="{Binding IsTopmost, Mode=TwoWay}" />
+                    <MenuItem Header="主题">
+                        <MenuItem Header="跟随系统"
+                                  Command="{Binding SetThemeCommand}"
+                                  CommandParameter="System" />
+                        <MenuItem Header="浅色"
+                                  Command="{Binding SetThemeCommand}"
+                                  CommandParameter="Light" />
+                        <MenuItem Header="深色"
+                                  Command="{Binding SetThemeCommand}"
+                                  CommandParameter="Dark" />
+                    </MenuItem>
+                </MenuItem>
+
+                <MenuItem Header="帮助">
+                    <MenuItem Header="关于 StickyNotes" Click="OnAboutClick" />
+                </MenuItem>
+                        </Menu>
+                    </StackPanel>
+                </ui:TitleBar.Header>
+            </ui:TitleBar>
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="16,6,16,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="SidebarColumn" Width="252" />
+                <ColumnDefinition x:Name="SidebarGapColumn" Width="12" />
+                <ColumnDefinition x:Name="ContentColumn" Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border x:Name="SidebarPanel"
+                    Grid.Column="0"
+                    CornerRadius="8"
+                    Background="#14808080"
+                    Padding="6"
+                    SizeChanged="OnSidebarSizeChanged">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0"
+                            CornerRadius="6"
+                            Background="#22808080"
+                            Margin="0,0,0,8">
+                        <Grid>
+                            <TextBox x:Name="SearchBox"
+                                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     BorderThickness="0"
+                                     Background="Transparent"
+                                     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                     Padding="9,7"
+                                     FontSize="13" />
+                            <TextBlock Text="搜索标题或内容…"
+                                       Margin="11,0,0,0"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False"
+                                       Opacity="0.45"
+                                       FontSize="12">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </Border>
+
+                    <ListBox x:Name="NoteList"
+                         Grid.Row="1"
+                         ItemsSource="{Binding NotesView}"
+                         SelectedItem="{Binding SelectedNote, Mode=TwoWay}"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         HorizontalContentAlignment="Stretch"
+                         AllowDrop="True"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         PreviewMouseLeftButtonDown="OnNoteListPreviewMouseLeftButtonDown"
+                         PreviewMouseRightButtonDown="OnNoteListPreviewMouseRightButtonDown"
+                         MouseMove="OnNoteListMouseMove"
+                         DragOver="OnNoteListDragOver"
+                         Drop="OnNoteListDrop">
+                    <ListBox.ContextMenu>
+                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                            <MenuItem Header="新建便签"
+                                      Command="{Binding NewNoteCommand}"
+                                      InputGestureText="Ctrl+N" />
+                            <Separator />
+                            <MenuItem Header="另存为…" Command="{Binding SaveAsCommand}" />
+                            <MenuItem Header="用其他应用打开…"
+                                      Command="{Binding OpenWithExternalAppCommand}"
+                                      IsEnabled="{Binding SelectedNote.HasFile, FallbackValue=False}" />
+                            <MenuItem Header="打开所在文件夹"
+                                      Command="{Binding OpenContainingFolderCommand}"
+                                      IsEnabled="{Binding SelectedNote.HasFile, FallbackValue=False}" />
+                            <Separator />
+                            <MenuItem Header="关闭（保留文件）" Command="{Binding CloseNoteCommand}" />
+                            <MenuItem Header="删除…" Command="{Binding DeleteNoteCommand}" />
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="10,8" />
+                            <Setter Property="Margin" Value="0,0,0,2" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="Root"
+                                                CornerRadius="6"
+                                                Background="Transparent"
+                                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Root" Property="Background" Value="#22808080" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="Root" Property="Background" Value="#3C4C8DFF" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding ListTitle}"
+                                       FontSize="13"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Title}" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="1"
+                          Width="12"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Stretch"
+                          Background="Transparent"
+                          ResizeBehavior="PreviousAndNext"
+                          ResizeDirection="Columns" />
+
+            <Grid Grid.Column="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="MainColumn" Width="*" />
+                    <ColumnDefinition x:Name="SplitSplitterColumn" Width="0" />
+                    <ColumnDefinition x:Name="SplitColumn" Width="0" />
+                </Grid.ColumnDefinitions>
+
+                <Grid Grid.Column="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="EditorColumn" Width="*" MinWidth="200" />
+                        <ColumnDefinition x:Name="PreviewSplitterColumn" Width="12" />
+                        <ColumnDefinition x:Name="PreviewColumn" Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0"
+                            CornerRadius="8"
+                            Background="#14808080">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="16,10,16,4">
+                                <TextBlock DockPanel.Dock="Right"
+                                           Text="{Binding SelectedNote.FileBadge}"
+                                           FontSize="11"
+                                           Opacity="0.5"
+                                           VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding SelectedNote.Title}"
+                                           FontSize="17"
+                                           FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <controls:MarkdownEditor x:Name="PrimaryEditor"
+                                                     Grid.Row="1"
+                                                     Text="{Binding SelectedNote.Content, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        </Grid>
+                    </Border>
+
+                    <GridSplitter Grid.Column="1"
+                                  Width="10"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Stretch"
+                                  Background="Transparent"
+                                  ResizeBehavior="PreviousAndNext"
+                                  Visibility="{Binding IsPreviewVisible, Converter={StaticResource BoolToVisibility}}" />
+
+                    <Border x:Name="PreviewPanel"
+                            Grid.Column="2"
+                            CornerRadius="8"
+                            Background="#14808080"
+                            ClipToBounds="True"
+                            SizeChanged="OnPreviewSizeChanged"
+                            Visibility="{Binding IsPreviewVisible, Converter={StaticResource BoolToVisibility}}">
+                        <controls:MarkdownPreview Markdown="{Binding SelectedNote.Content}"
+                                                  IsDark="{Binding IsDarkTheme}" />
+                    </Border>
+                </Grid>
+
+                <GridSplitter Grid.Column="1"
+                              Width="12"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Stretch"
+                              Background="Transparent"
+                              ResizeBehavior="PreviousAndNext"
+                              Visibility="{Binding IsSplitVisible, Converter={StaticResource BoolToVisibility}}" />
+
+                <Border x:Name="SplitPanel"
+                        Grid.Column="2"
+                        CornerRadius="8"
+                        Background="#14808080"
+                        SizeChanged="OnSplitSizeChanged"
+                        AllowDrop="True"
+                        DragOver="OnSplitPanelDragOver"
+                        Drop="OnSplitPanelDrop"
+                        Visibility="{Binding IsSplitVisible, Converter={StaticResource BoolToVisibility}}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <DockPanel Grid.Row="0" Margin="16,10,16,4">
+                            <TextBlock DockPanel.Dock="Right"
+                                       Text="{Binding SecondaryNote.FileBadge}"
+                                       FontSize="11"
+                                       Opacity="0.5"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding SecondaryNote.Title}"
+                                       FontSize="17"
+                                       FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                        <controls:MarkdownEditor x:Name="SecondaryEditor"
+                                                 Grid.Row="1"
+                                                 Text="{Binding SecondaryNote.Content, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <Grid Grid.Row="2" Margin="20,8,20,12">
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center">
+                <TextBlock Text="{Binding StatusText}"
+                           FontSize="12"
+                           Opacity="0.6"
+                           VerticalAlignment="Center"
+                           Margin="0,0,10,0" />
+                <ToggleButton Content="列表"
+                              IsChecked="{Binding IsSidebarVisible, Mode=TwoWay}"
+                              Padding="8,2"
+                              FontSize="11"
+                              Margin="0,0,4,0" />
+                <ToggleButton Content="预览"
+                              IsChecked="{Binding IsPreviewVisible, Mode=TwoWay}"
+                              Padding="8,2"
+                              FontSize="11" />
+            </StackPanel>
+            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                <TextBlock Text="{Binding SelectedNote.EncodingLabel, FallbackValue=UTF-8}"
+                           FontSize="12"
+                           Opacity="0.6"
+                           Margin="0,0,14,0"
+                           VerticalAlignment="Center" />
+                <TextBlock Text="{Binding CaretText}"
+                           FontSize="12"
+                           Opacity="0.6"
+                           Margin="0,0,14,0"
+                           VerticalAlignment="Center" />
+                <TextBlock Text="{Binding ThemeLabel}"
+                           FontSize="12"
+                           Opacity="0.6"
+                           Margin="0,0,14,0"
+                           VerticalAlignment="Center" />
+                <TextBlock Text="{Binding WordCountText}"
+                           FontSize="12"
+                           Opacity="0.6"
+                           VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>
